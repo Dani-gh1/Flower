@@ -2200,6 +2200,74 @@
       border-color: rgba(255, 90, 95, 0.5);
     }
 
+    /* Dødsfeltet: 3 straffe i træk */
+    .death-list {
+      margin: 12px 0 4px;
+      padding: 0;
+      list-style: none;
+      counter-reset: death;
+      text-align: left;
+    }
+    .death-list li {
+      position: relative;
+      margin-bottom: 8px;
+      padding: 10px 12px 10px 42px;
+      border-radius: 14px;
+      background: rgba(255, 90, 95, 0.1);
+      border: 1px solid rgba(255, 90, 95, 0.35);
+      counter-increment: death;
+    }
+    .death-list li::before {
+      content: counter(death);
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #e0484f;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .death-list strong {
+      display: block;
+      font-size: 16px;
+    }
+    .death-list small {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .death-list .spin-timer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .death-list .timer-ring {
+      flex: none;
+      width: 64px;
+      height: 64px;
+      margin: 0;
+    }
+    .death-list .timer-ring b {
+      font-size: 22px;
+    }
+    .death-list .timer-ring small {
+      font-size: 10px;
+    }
+    .death-list .timer-round:empty {
+      display: none;
+    }
+    .death-list .spin-timer .btn-plain {
+      padding: 10px;
+      font-size: 15px;
+    }
+
     /* Bong Master */
     .bm-turn {
       margin: 0 0 6px;
@@ -13740,18 +13808,15 @@
       death: {
         icon: "💀",
         type: "death",
-        timer: [10],
-        puffs: 5,
-        hits: 5,
         da: {
           name: "Dødsfeltet",
           short: "Dødsfeltet",
-          desc: "Tag 5 sug i træk, og hold det sidste inde i 10 sekunder. Fejler du, ryger du helt tilbage til START!",
+          desc: "Tag de 3 straffe herunder lige efter hinanden uden pause. Fejler du, ryger du helt tilbage til START!",
         },
         en: {
           name: "Death tile",
           short: "Death",
-          desc: "Take 5 puffs in a row and hold the last one for 10 seconds. Fail, and you go all the way back to START!",
+          desc: "Take the 3 penalties below right after each other with no break. Fail, and you go all the way back to START!",
         },
       },
     };
@@ -14432,7 +14497,7 @@
         </div>`;
     }
 
-    [spinCard, document.getElementById("spin2-card"), document.getElementById("chess-penalty")].forEach((card) => {
+    [spinCard, document.getElementById("spin2-card"), document.getElementById("chess-penalty"), tileCard].forEach((card) => {
       card.addEventListener("click", (e) => {
         const button = e.target.closest("[data-spin-timer]");
         if (!button) return;
@@ -16495,6 +16560,12 @@
       };
     }
 
+    // Dødsfeltet: 3 forskellige straffe på mindst 4 point
+    function deathPenalties(name) {
+      const pool = SPIN_TILES.filter((x) => TILES[x] && (TILES[x].hits || 0) >= 4 && !sparedTile(name, x));
+      return shuffle(pool).slice(0, 3);
+    }
+
     function landOn(player, knocked = []) {
       const index = positions[player];
       if (index === board.length - 1) return showWinner(player);
@@ -16530,9 +16601,14 @@
         return showTile(tile.icon, `${info}<p class="tile-bonus">🔄 ${esc(note)}</p>`, true);
       }
       if (tile.type === "death") {
-        return showTile(timerVisual(tile.timer[0]), `${info}
-          <p class="timer-round" id="timer-round"></p>
-          <button type="button" class="btn-plain" data-tile-action="timer">⏱ ${t("game.timerStart")}</button>
+        // 3 tilfældige, hårde straffe fra brættet i træk
+        const picks = deathPenalties(players[player].name);
+        addHits(player, picks.reduce((sum, x) => sum + (TILES[x].hits || 0), 0));
+        return showTile(tile.icon, `${info}
+          <ol class="death-list">${picks.map((x) => {
+            const pick = tileText(x);
+            return `<li><strong>${esc(pick.name)}</strong>${pick.desc ? `<small>${esc(pick.desc)}</small>` : ""}${spinTimerHTML(x)}</li>`;
+          }).join("")}</ol>
           <div class="tile-buttons">
             <button type="button" class="btn-plain danger-text" data-tile-action="death-fail">${t("game.deathFail")}</button>
             <button type="button" class="btn-primary" data-tile-action="next">${t("game.deathOk")}</button>
@@ -17882,8 +17958,8 @@
     const UPDATES = [
       {
         date: "2026-12-12",
-        da: ["Spin the Joint 2 har fået sværhedsgrad: Nem, Svær eller Umulig", "Game of Joints: \"Slå tilbage\" ligger nu tættere på mål"],
-        en: ["Spin the Joint 2 now has difficulty levels: Easy, Hard or Impossible", "Game of Joints: \"Roll back\" is now closer to the finish"],
+        da: ["Spin the Joint 2 har fået sværhedsgrad: Nem, Svær eller Umulig", "Game of Joints: \"Slå tilbage\" ligger nu tættere på mål", "Dødsfeltet er blevet meget sværere: 3 tilfældige straffe lige efter hinanden"],
+        en: ["Spin the Joint 2 now has difficulty levels: Easy, Hard or Impossible", "Game of Joints: \"Roll back\" is now closer to the finish", "The Death tile is much harder: 3 random penalties right after each other"],
       },
       {
         date: "2026-11-12",
