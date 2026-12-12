@@ -8392,6 +8392,8 @@
         "chess.pushTurn": "Din tur",
         "chess.pushCapture": "Din {piece} blev slået: {tile}",
         "chess.pushMate": "Skakmat! Tag en Lunge-tornado",
+        "chess.pushMateTile": "Skakmat! Tag en {tile}",
+        "chess.confirmResignTile": "Vil du give op? Så taber du og skal tage en {tile}.",
         "chess.pushResign": "De gav op. Du vandt!",
         "chess.piece.k": "Konge",
         "chess.piece.q": "Dronning",
@@ -9234,6 +9236,8 @@
         "chess.pushTurn": "Your turn",
         "chess.pushCapture": "Your {piece} was taken: {tile}",
         "chess.pushMate": "Checkmate! Take a Lung tornado",
+        "chess.pushMateTile": "Checkmate! Take a {tile}",
+        "chess.confirmResignTile": "Do you want to resign? You lose and have to take a {tile}.",
         "chess.pushResign": "They resigned. You won!",
         "chess.piece.k": "King",
         "chess.piece.q": "Queen",
@@ -13753,12 +13757,12 @@
     };
 
     // Brættet: første og sidste række ligger fast, de to midterste blandes
-    const BOARD_FIRST = ["s1", "s2", "s3", "s4", "s5", "bobShort", "back", "bobLong"];
+    const BOARD_FIRST = ["s1", "s2", "s3", "s4", "s5", "bobShort", "chimney", "bobLong"];
     const BOARD_MIDDLE = [
       "lung", "lung2", "lung3", "bobShort", "bobLong", "bobLong", "tornado", "x412", "x412",
       "x510", "x510", "x3102", "diy", "diy2", "chimney", "chimney", "lung2", "tornado",
     ];
-    const BOARD_LAST = ["stinging", "bobLong", "lung2", "stinging", "diy2", "turtle", "x3102", "death"];
+    const BOARD_LAST = ["stinging", "bobLong", "lung2", "back", "diy2", "turtle", "x3102", "death"];
 
     // Lykkehjulet: 8 felter
     const WHEEL = [
@@ -13940,8 +13944,21 @@
       el.setAttribute("aria-label", String(value));
     }
 
+    // Nogle spillere slipper for tornado-straffene
+    const TORNADO_TILES = new Set(["tornado", "lungTornado"]);
+    const spared = (name) => ["d", "dani", "daniel"].includes(String(name || "").trim().toLowerCase());
+    const sparedTile = (name, id) => spared(name) && TORNADO_TILES.has(id);
+    // En straf med cirka samme point i stedet for en tornado
+    function notTornado(id) {
+      const hits = (TILES[id] && TILES[id].hits) || 10;
+      return [...SPIN_TILES, ...SPIN_IMPOSSIBLE]
+        .filter((x) => TILES[x] && TILES[x].hits && !TORNADO_TILES.has(x))
+        .sort((a, b) => Math.abs(TILES[a].hits - hits) - Math.abs(TILES[b].hits - hits))[0];
+    }
+
     // Ryst terningen et øjeblik og land på et tilfældigt tal
-    function rollDie(el) {
+    // (choose kan bytte det endelige tal ud)
+    function rollDie(el, choose) {
       return new Promise((resolve) => {
         el.classList.add("rolling");
         let ticks = 0;
@@ -13949,7 +13966,8 @@
           showDie(el, 1 + Math.floor(Math.random() * 6));
           if (++ticks >= 9) {
             clearInterval(timer);
-            const value = 1 + Math.floor(Math.random() * 6);
+            let value = 1 + Math.floor(Math.random() * 6);
+            if (choose) value = choose(value);
             showDie(el, value);
             el.classList.remove("rolling");
             resolve(value);
@@ -14086,7 +14104,7 @@
     function dtDraw() {
       if (dtA === dtB) {
         // Begge joints hos samme spiller
-        const card = dtPick(DT_DOUBLE);
+        const card = dtPick(spared(dtPlayers[dtA].name) ? DT_DOUBLE.filter((c) => !/tornado/i.test(c.en)) : DT_DOUBLE);
         dtPlayers[dtA].points += card.n;
         vibrate([80, 60, 80, 60, 200]);
         dtCard.innerHTML = `
@@ -14379,8 +14397,6 @@
 
     function renderSpinSetup() {
       document.querySelectorAll("[data-spin-mode]").forEach((b) => b.classList.toggle("active", b.dataset.spinMode === spinMode));
-      // Sværhedsgraden bruges kun i Spin the Joint 1
-      document.getElementById("spin-level-box").classList.toggle("hidden", spinMode !== "1");
       document.getElementById("spin-setup-players").innerHTML = spinPlayers.map((name, i) => `
         <span class="player-chip">${esc(name)}<button type="button" data-spin-remove="${i}" aria-label="${t("game.remove")}">✕</button></span>`).join("");
       const start = document.getElementById("spin-start");
@@ -14443,7 +14459,7 @@
 
       setTimeout(() => {
         // Kortene fra Game of Joints, efter den valgte sværhedsgrad
-        const deck = spinDeck();
+        const deck = spinDeck().filter((id) => !sparedTile(spinPlayers[winner], id));
         let card;
         do card = deck[Math.floor(Math.random() * deck.length)];
         while (card === lastCard && deck.length > 1);
@@ -14483,7 +14499,8 @@
 
     // Alle straffene fra Game of Joints i tilfældig rækkefølge
     function shuffleSpin2() {
-      spin2Tiles = [...SPIN_TILES].sort(() => Math.random() - 0.5);
+      // Samme sværhedsgrad som Spin the Joint 1 (Nem, Svær eller Umulig)
+      spin2Tiles = shuffle(spinDeck());
       spin2Card.classList.add("hidden");
       renderSpin2();
     }
@@ -14494,6 +14511,9 @@
       turtle: "#4a8a3c", tornado: "#5b6b7d", x510: "#c2453b", x412: "#b03a46", x3102: "#d9662b",
       bobLong: "#c9a227", bobShort: "#2e8b57", lung: "#c25b7a", lung2: "#b04d6c", lung3: "#9c4060",
       diy: "#d4a017", diy2: "#b8860b", chimney: "#6b6f76",
+      // Umulig
+      lungTornado: "#6c5a8e", lung412: "#9e2f4a", lung3102: "#b5482b", lungBob: "#a88a1c",
+      lung5: "#8a2d57", lungKing: "#c08a1e", lungChimney: "#55595f", lungTurtle: "#3d7432",
     };
 
     // Lykkehjulet: et farvet felt pr. straf, så man tydeligt kan se, hvor jointen lander
@@ -14559,13 +14579,17 @@
       renderSpin2();
 
       const n = spin2Tiles.length;
-      const pick = Math.floor(Math.random() * n);
+      const player = spin2Players.length ? spin2Players[spin2Turn] : "";
+      let pick = Math.floor(Math.random() * n);
+      if (sparedTile(player, spin2Tiles[pick])) {
+        const ok = spin2Tiles.map((_, i) => i).filter((i) => !TORNADO_TILES.has(spin2Tiles[i]));
+        pick = ok[Math.floor(Math.random() * ok.length)];
+      }
       // Jointens spids peger opad ved 0 grader, ligesom den første straf
       const target = (pick / n) * 360;
       const current = ((spin2Angle % 360) + 360) % 360;
       spin2Angle += (4 + Math.floor(Math.random() * 3)) * 360 + ((target - current + 360) % 360);
       spin2Joint.style.transform = `rotate(${spin2Angle}deg)`;
-      const player = spin2Players.length ? spin2Players[spin2Turn] : "";
 
       setTimeout(() => {
         const text = tileText(spin2Tiles[pick]);
@@ -16158,19 +16182,26 @@
       await saveChessMove(g, chess, move);
     });
 
+    function chessTileFor(g, uid, id) {
+      return sparedTile(chessName(g, uid), id) ? notTornado(id) : id;
+    }
+
     async function saveChessMove(g, chess, move) {
       const me = currentUserKey();
       const opp = chessOpponent(g);
       const now = Date.now();
       const log = [...(g.log || [])];
       const penalties = g.penalties || {};
-      if (move.captured) log.push({ at: now, loser: opp, piece: move.captured, tile: penalties[move.captured], by: me });
+      const captured = move.captured ? chessTileFor(g, opp, penalties[move.captured]) : "";
+      if (move.captured) log.push({ at: now, loser: opp, piece: move.captured, tile: captured, by: me });
       const update = { fen: chess.fen(), lastMove: { from: move.from, to: move.to }, moves: (g.moves || 0) + 1, updatedAt: now };
-      let text = move.captured ? t("chess.pushCapture", { piece: chessPiece(move.captured).toLowerCase(), tile: tileText(penalties[move.captured]).name }) : t("chess.pushTurn");
+      let text = move.captured ? t("chess.pushCapture", { piece: chessPiece(move.captured).toLowerCase(), tile: tileText(captured).name }) : t("chess.pushTurn");
       if (chess.in_checkmate()) {
-        log.push({ at: now, loser: opp, piece: "k", tile: penalties.k || CHESS_KING_PENALTY, by: me });
+        const king = penalties.k || CHESS_KING_PENALTY;
+        const kingTile = chessTileFor(g, opp, king);
+        log.push({ at: now, loser: opp, piece: "k", tile: kingTile, by: me });
         Object.assign(update, { status: "finished", winner: me, result: "checkmate" });
-        text = t("chess.pushMate");
+        text = kingTile === king ? t("chess.pushMate") : t("chess.pushMateTile", { tile: tileText(kingTile).name });
       } else if (chess.game_over()) {
         Object.assign(update, { status: "finished", winner: null, result: "draw" });
         text = t("chess.draw");
@@ -16189,11 +16220,13 @@
     }
 
     async function resignChess(g) {
-      if (!confirm(t("chess.confirmResign"))) return;
       const me = currentUserKey();
+      const king = (g.penalties || {}).k || CHESS_KING_PENALTY;
+      const kingTile = chessTileFor(g, me, king);
+      if (!confirm(kingTile === king ? t("chess.confirmResign") : t("chess.confirmResignTile", { tile: tileText(kingTile).name }))) return;
       const opp = chessOpponent(g);
       const now = Date.now();
-      const log = [...(g.log || []), { at: now, loser: me, piece: "k", tile: (g.penalties || {}).k || CHESS_KING_PENALTY, by: opp }];
+      const log = [...(g.log || []), { at: now, loser: me, piece: "k", tile: kingTile, by: opp }];
       try {
         await db.collection("chessGames").doc(g.id).update({ status: "finished", winner: opp, result: "resign", log, updatedAt: now });
         queuePush(opp, "chessMove", t("chess.pushResign"), g.id);
@@ -16438,7 +16471,7 @@
       if (busy) return;
       busy = true;
       rollBtn.disabled = true;
-      const value = await rollDie(dieEl);
+      const value = await rollDie(dieEl, safeRoll(turn, 1));
       lastRoll = value;
       vibrate(30);
       await wait(500);
@@ -16450,6 +16483,18 @@
       landOn(turn, knocked);
     });
 
+    // Et slag, der ikke lander på et tornado-felt for dem, der slipper
+    function safeRoll(player, direction) {
+      return (value) => {
+        if (!spared(players[player].name)) return value;
+        const last = board.length - 1;
+        const lands = (v) => board[Math.max(0, Math.min(last, positions[player] + direction * v))];
+        if (!TORNADO_TILES.has(lands(value))) return value;
+        const ok = [1, 2, 3, 4, 5, 6].filter((v) => !TORNADO_TILES.has(lands(v)));
+        return ok.length ? ok[Math.floor(Math.random() * ok.length)] : value;
+      };
+    }
+
     function landOn(player, knocked = []) {
       const index = positions[player];
       if (index === board.length - 1) return showWinner(player);
@@ -16459,7 +16504,7 @@
         ${lastRoll === 6 ? `<p class="tile-bonus">🎲 ${t("game.six")}</p>` : ""}`;
       if (index === 0) return showTile("⏮️", `${whoHTML(player)}<h2>${t("game.backToStart")}</h2>${bonus}`, true);
 
-      const id = board[index];
+      const id = sparedTile(players[player].name, board[index]) ? notTornado(board[index]) : board[index];
       const tile = TILES[id];
       const text = tileText(id);
       const info = `
@@ -16547,7 +16592,7 @@
 
     async function rollBack(button) {
       button.disabled = true;
-      const steps = await rollDie(document.getElementById("red-die"));
+      const steps = await rollDie(document.getElementById("red-die"), safeRoll(turn, -1));
       button.textContent = t("game.moveBack", { n: steps });
       await wait(900);
       hideOverlay();
@@ -17835,6 +17880,11 @@
     // ==========================================================
     // Tilføj en ny dag øverst, når der kommer noget stort.
     const UPDATES = [
+      {
+        date: "2026-12-12",
+        da: ["Spin the Joint 2 har fået sværhedsgrad: Nem, Svær eller Umulig", "Game of Joints: \"Slå tilbage\" ligger nu tættere på mål"],
+        en: ["Spin the Joint 2 now has difficulty levels: Easy, Hard or Impossible", "Game of Joints: \"Roll back\" is now closer to the finish"],
+      },
       {
         date: "2026-11-12",
         da: ["Bong Master: bongen bestemmer sekunderne, og du skal ramme tiden i blinde"],
